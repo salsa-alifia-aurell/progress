@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="css/leaflet.css">
+    <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+    <link rel="stylesheet" href="css/qgis2web.css">
+    <link rel="stylesheet" href="css/fontawesome-all.min.css">
+
+    <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+
+        /* LANDING PAGE */
+        #landing {
+            position: fixed;
+            inset: 0;
+            background: url('asset/air.jpg') no-repeat center center/cover;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            text-align: center;
+            color: white;
+            z-index: 9999;
+        }
+
+        #landing::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(2px);
+        }
+
+        #landing h1,
+        #landing p,
+        #landing .btn-start {
+            position: relative;
+            z-index: 2;
+        }
+
+        #landing h1 {
+            font-size: 3rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-shadow: 0 0 12px rgba(255,255,255,0.8);
+        }
+
+        #landing p {
+            font-size: 1.2rem;
+            max-width: 600px;
+            margin-bottom: 30px;
+            text-shadow: 0 0 10px rgba(255,255,255,0.6);
+        }
+
+        .btn-start {
+            background: #1a73e8;
+            padding: 14px 30px;
+            font-size: 1.1rem;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            color: white;
+            box-shadow: 0 0 18px rgba(0,0,0,0.3);
+            transition: 0.25s;
+        }
+
+        .btn-start:hover {
+            background: #0b4d94;
+            transform: translateY(-3px);
+        }
+
+        .fade-out {
+            opacity: 0;
+            transition: opacity 0.7s ease;
+            pointer-events: none;
+        }
+
+        /* NAVIGATION BUTTONS */
+        #slideButtons {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+        }
+
+        #slideButtons button {
+            margin: 0 5px;
+            padding: 8px 14px;
+            font-size: 1rem;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            background-color: #1a73e8;
+            color: white;
+        }
+
+        #slideButtons button:hover {
+            background-color: #0b4d94;
+        }
+        #mapButtons {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#mapButtons button {
+    padding: 5px 10px;
+    border: none;
+    background: #1a73e8;
+    color: white;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(0,0,0,0.3);
+}
+
+#mapButtons button:hover {
+    background: #0b4d94;
+}
+
+#btnBackHome {
+    display: none;
+}
+
+    </style>
+
+    <title>Peta Interaktif</title>
+</head>
+<body>
+
+    <!-- LANDING PAGE -->
+    <div id="landing">
+        <h1>ECOMARINE EXPLORER</h1>
+        <p>"Eksplorasi habitat laut dan perubahan ekosistem laut untuk wisata dan konservasi berkelanjutan".</p>
+        <button class="btn-start" id="btnShowMap">Lihat Peta</button>
+    </div>
+
+    <!-- MAP -->
+    <div id="map"></div>
+    
+
+    <!-- NAVIGATION BUTTONS -->
+    <!-- NAVIGATION BUTTONS -->
+<!-- BUTTONS -->
+<div id="mapButtons">
+    <button id="btnBackHome">🏠 Home</button>
+    <button id="btnBackLanding">⟲ Beranda</button>
+</div>
+
+
+    <!-- JS -->
+    <script src="js/leaflet.js"></script>
+    <script src="js/L.Control.Layers.Tree.min.js"></script>
+    <script src="js/qgis2web_expressions.js"></script>
+    <script src="js/leaflet.rotatedMarker.js"></script>
+    <script src="js/leaflet.pattern.js"></script>
+    <script src="js/leaflet-hash.js"></script>
+    <script src="js/Autolinker.min.js"></script>
+    <script src="js/rbush.min.js"></script>
+    <script src="js/labelgun.min.js"></script>
+    <script src="js/labels.js"></script>
+
+    <script src="data/AgustusSeptember2025_0.js"></script>
+    <script src="data/JanuariApril2025_1.js"></script>
+    <script src="data/OktoberDesember2024_2.js"></script>
+
+    <script>
+    // ===== LANDING PAGE =====
+    document.getElementById('btnShowMap').addEventListener('click', function(){
+        document.getElementById('landing').classList.add('fade-out');
+    });
+
+    // ===== MAP INIT =====
+    var map = L.map('map', { zoomControl:false, maxZoom:28, minZoom:1 })
+               .fitBounds([[-8.382858298473561,116.00216401913568],
+                           [-8.326368267072105,116.13518162814711]]);
+
+    var hash = new L.Hash(map);
+
+    map.attributionControl.setPrefix(
+        '<a href="https://github.com/tomchadwin/qgis2web" target="_blank">qgis2web</a> &middot; ' +
+        '<a href="https://leafletjs.com">Leaflet</a> &middot; ' +
+        '<a href="https://qgis.org">QGIS</a>'
+    );
+
+    var autolinker = new Autolinker({ truncate: { length: 30, location: 'smart' } });
+
+    var highlightLayer;
+    function highlightFeature(e) {
+        highlightLayer = e.target;
+        if (e.target.feature.geometry.type === 'LineString' || 
+            e.target.feature.geometry.type === 'MultiLineString') {
+            highlightLayer.setStyle({ color: '#ffff00' });
+        } else {
+            highlightLayer.setStyle({ fillColor: '#ffff00', fillOpacity: 1 });
+        }
+        highlightLayer.openPopup();
+    }
+
+    function removeEmptyRowsFromPopupContent(content, feature) {
+        var tempDiv = document.createElement('div');
+        tempDiv.innerHTML = content;
+        var rows = tempDiv.querySelectorAll('tr');
+        rows.forEach(function(row) {
+            var td = row.querySelector('td.visible-with-data');
+            if (td && feature.properties[td.id] == null) row.remove();
+        });
+        return tempDiv.innerHTML;
+    }
+
+    function addClassToPopupIfMedia(content, popup) {
+        var tempDiv = document.createElement('div');
+        tempDiv.innerHTML = content;
+        if (tempDiv.querySelector('td img')) {
+            popup._contentNode.classList.add('media');
+            setTimeout(function(){ popup.update(); }, 10);
+        } else {
+            popup._contentNode.classList.remove('media');
+        }
+    }
+
+    // ===== LAYER DEFINITIONS =====
+    // Agustus–September 2025
+    function pop_AgustusSeptember2025_0(feature, layer) {
+        layer.on({ mouseout: function(e){ layer.closePopup(); }, mouseover: highlightFeature });
+        var popupContent = '<table>' +
+            '<tr><td colspan="2">' + (feature.properties['Shape_Leng'] || '') + '</td></tr>' +
+            '<tr><td colspan="2">' + (feature.properties['Shape_Area'] || '') + '</td></tr>' +
+            '<tr><td class="visible-with-data" id="Jenis" colspan="2"><strong>Jenis</strong><br />' +
+                 (feature.properties['Jenis'] || '') + '</td></tr>' +
+            '<tr><td class="visible-with-data" id="Luas" colspan="2"><strong>Luas</strong><br />' +
+                 (feature.properties['Luas'] || '') + '</td></tr>' +
+            '</table>';
+        var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+        layer.on('popupopen', function(e){ addClassToPopupIfMedia(content, e.popup); });
+        layer.bindPopup(content, { maxHeight: 400 });
+    }
+    function style_AgustusSeptember2025_0_0(feature) {
+        return {
+            pane:'pane_AgustusSeptember2025_0',
+            stroke:false,
+            fill:true,
+            fillOpacity:1,
+            fillColor:
+                feature.properties['Jenis'] === 'Pasir' ? 'rgba(255,127,0,1.0)' :
+                feature.properties['Jenis'] === 'Terumbu karang' ? 'rgba(196,196,196,1.0)' :
+                'rgba(51,160,44,1.0)'
+        };
+    }
+    map.createPane('pane_AgustusSeptember2025_0').style.zIndex = 400;
+    var layer_AgustusSeptember2025_0 = L.geoJson(json_AgustusSeptember2025_0, {
+        onEachFeature: pop_AgustusSeptember2025_0,
+        style: style_AgustusSeptember2025_0_0
+    });
+
+    // Januari–April 2025
+    function pop_JanuariApril2025_1(feature, layer) {
+        layer.on({ mouseout: function(e){ layer.closePopup(); }, mouseover: highlightFeature });
+        var popupContent = '<table>' +
+            '<tr><td colspan="2">' + (feature.properties['gridcode'] || '') + '</td></tr>' +
+            '<tr><td class="visible-with-data" id="Class_name" colspan="2"><strong>Class_name</strong><br />' +
+                 (feature.properties['Class_name'] || '') + '</td></tr>' +
+            '<tr><td colspan="2">' + (feature.properties['Shape_Leng'] || '') + '</td></tr>' +
+            '<tr><td colspan="2">' + (feature.properties['Shape_Area'] || '') + '</td></tr>' +
+            '<tr><td class="visible-with-data" id="Luas" colspan="2"><strong>Luas</strong><br />' +
+                 (feature.properties['Luas'] || '') + '</td></tr>' +
+            '</table>';
+        var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+        layer.bindPopup(content, { maxHeight: 400 });
+    }
+    function style_JanuariApril2025_1_0(feature) {
+        return {
+            pane:'pane_JanuariApril2025_1',
+            stroke:false,
+            fill:true,
+            fillOpacity:1,
+            fillColor:
+                feature.properties['Class_name'] === 'Pasir' ? 'rgba(255,127,0,1.0)' :
+                feature.properties['Class_name'] === 'Terumbu Karang' ? 'rgba(164,174,165,1.0)' :
+                'rgba(51,160,44,1.0)'
+        };
+    }
+    map.createPane('pane_JanuariApril2025_1').style.zIndex = 401;
+    var layer_JanuariApril2025_1 = L.geoJson(json_JanuariApril2025_1, {
+        onEachFeature: pop_JanuariApril2025_1,
+        style: style_JanuariApril2025_1_0
+    });
+
+    // Oktober–Desember 2024
+    function pop_OktoberDesember2024_2(feature, layer) {
+        layer.on({ mouseout: function(e){ layer.closePopup(); }, mouseover: highlightFeature });
+        var popupContent = '<table>' +
+            '<tr><td class="visible-with-data" id="CLASS_NAME" colspan="2"><strong>CLASS_NAME</strong><br />' +
+                 (feature.properties['CLASS_NAME'] || '') + '</td></tr>' +
+            '<tr><td colspan="2">' + (feature.properties['Shape_Leng'] || '') + '</td></tr>' +
+            '<tr><td class="visible-with-data" id="Shape_Area" colspan="2"><strong>Shape_Area</strong><br />' +
+                 (feature.properties['Shape_Area'] || '') + '</td></tr>' +
+            '</table>';
+        var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+        layer.bindPopup(content, { maxHeight: 400 });
+    }
+    function style_OktoberDesember2024_2_0(feature) {
+        return {
+            pane:'pane_OktoberDesember2024_2',
+            stroke:false,
+            fill:true,
+            fillOpacity:1,
+            fillColor:
+                feature.properties['CLASS_NAME'] === 'Pasir' ? 'rgba(253,174,0,1.0)' :
+                feature.properties['CLASS_NAME'] === 'Terumbu Karang' ? 'rgba(158,162,180,1.0)' :
+                'rgba(51,160,44,1.0)'
+        };
+    }
+    map.createPane('pane_OktoberDesember2024_2').style.zIndex = 402;
+    var layer_OktoberDesember2024_2 = L.geoJson(json_OktoberDesember2024_2, {
+        onEachFeature: pop_OktoberDesember2024_2,
+        style: style_OktoberDesember2024_2_0
+    });
+
+    // ===== BASEMAPS =====
+    var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OSM' });
+    var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles © Esri' });
+    var dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap © CARTO', subdomains: 'abcd' });
+
+    osm.addTo(map);
+
+    var baseMaps = {
+        "OpenStreetMap": osm,
+        "Satelit": satellite,
+        "Dark Mode": dark
+    };
+
+    // // ===== LAYER SLIDE =====
+var layersPeriode = [
+    layer_OktoberDesember2024_2,
+    layer_JanuariApril2025_1,
+    layer_AgustusSeptember2025_0
+];
+// ===== BACK TO HOME BUTTON =====
+var defaultBounds = [
+    [-8.382858298473561,116.00216401913568],
+    [-8.326368267072105,116.13518162814711]
+];
+
+map.on('move', function(){
+    document.getElementById('btnBackHome').style.display = 'block';
+});
+
+document.getElementById('btnBackHome').addEventListener('click', function(){
+    map.fitBounds(defaultBounds);
+    this.style.display = 'none';
+});
+
+// ===== BACK TO LANDING PAGE =====
+document.getElementById('btnBackLanding').addEventListener('click', function(){
+    document.getElementById('landing').classList.remove('fade-out');
+});
+
+ // ===== CONTROL LAYERS TREE =====
+var overlaysTree = {
+    label: "🕒  Periode Waktu",
+    children: [
+        { label: "📌 Oktober–Desember 2024", layer: layer_OktoberDesember2024_2 },
+        { label: "📌 Januari–April 2025", layer: layer_JanuariApril2025_1 },
+        { label: "📌 Agustus–September 2024", layer: layer_AgustusSeptember2025_0 },
+
+        // 👉 TAMBAHKAN DI SINI (MASIH DI DALAM CHILDREN[])
+        {
+ label: "🌿 Jenis ",
+     children: [
+                { 
+                    label: "<span style='display:inline-block;width:15px;height:15px;background:#33A02C;margin-right:6px;border:1px solid #000;'></span> Vegetasi Air" 
+                },
+                { 
+                    label: "<span style='display:inline-block;width:15px;height:15px;background:#C4C4C4;margin-right:6px;border:1px solid #000;'></span> Terumbu Karang" 
+                },
+                { 
+                    label: "<span style='display:inline-block;width:15px;height:15px;background:#FF7F00;margin-right:6px;border:1px solid #000;'></span> Pasir" 
+                }
+            ]
+        }
+    ]
+};
+
+var treeBaseMaps = {
+    label: "🗺 Basemap",
+    children: [
+        { label: "🌍OpenStreetMap", layer: osm },
+        { label: "🛰 Satelit", layer: satellite },
+        { label: "🌑Dark Mode", layer: dark }
+    ]
+};
+
+    L.control.layers.tree(null, [treeBaseMaps, overlaysTree], { collapsed: false }).addTo(map);
+
+    // ===== ZOOM CONTROL =====
+    L.control.zoom({ position: 'topleft' }).addTo(map);
+
+    </script>
+
+</body>
+</html>
